@@ -8,7 +8,7 @@ image features + nearest neighbors / zero-shot / linear probe.
 ## Layout
 - `data/train/<style>/*.jpg`  few-shot training images (3-5 per style)
 - `data/test/<style>/*.jpg`   hand-curated test images (own photos + web), not from an existing ML dataset
-- `src/`        code
+- `dataset/`, `model_zoo/`  Dataset and model classes; top-level scripts (`train.py`, `inference.py`, `utils.py`) per STYLE.md
 - `notebooks/`  exploration and report figures
 - `results/`    metrics, confusion matrices (git-ignored)
 

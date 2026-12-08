@@ -5,3 +5,6 @@ __pycache__/
 results/*
 !results/.gitkeep
 .ipynb_checkpoints/
+
+# Saved models directory (contains weights)
+saved_models
