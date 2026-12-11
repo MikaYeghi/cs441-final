@@ -8,3 +8,6 @@ results/*
 
 # Saved models directory (contains weights)
 saved_models
+
+# CLIP weights cache
+.cache/

@@ -1,19 +1,101 @@
 """
-This script is used to evaluate a trained model on the test data.
+This script is used to evaluate the trained models on the test photos.
+It prints top-1/top-2 accuracy, macro-F1 and the per-class report, and saves confusion matrices and per-image predictions to `results/`.
+If IMAGE_PATH is set, it instead prints the top-2 styles predicted for that single image.
 """
 
 import os
-import torch
+import numpy as np
+import pandas as pd
+from pprint import pprint
+from dataset import StyleDataset
+from utils import STYLES, load_trained_model, needs_encoder, compute_metrics, get_report, plot_confmat
+from model_zoo import CLIPEncoder
 
-def run_checks():
+from logger import get_logger
+logger = get_logger("Inference logger")
+
+def run_checks(test_dir: str, models_dir: str, models: list, image_path: str):
     """
-    Function for running some basic checks before proceeding.
+    Function for running some basic checks before proceeding to inference.
     """
-    pass
+    if image_path:
+        assert os.path.exists(image_path), f"Image not found: {image_path}"
+    else:
+        assert os.path.exists(test_dir), f"Test data not found: {test_dir}"
+    for model_name in models:
+        ckpt_path = os.path.join(models_dir, model_name + ".pkl")
+        assert os.path.exists(ckpt_path), f"Checkpoint not found: {ckpt_path}. Run train.py first."
+
+def predict_image(models: dict, image_path: str):
+    """
+    Function that prints the top-2 predicted styles of a single image for every model.
+    """
+    for model_name, model in models.items():
+        proba = model.predict_proba([image_path])[0]
+        top2 = proba.argsort()[::-1][:2]
+        print(f"{model_name}: " + " | ".join(f"{STYLES[c]} ({round(100 * proba[c], 1)}%)" for c in top2))
 
 def main():
     # Configs
-    pass
+    TEST_DIR = "data/test"                                  # directory with the test photos (one folder per style)
+    MODELS_DIR = "saved_models"                             # directory of trained models
+    RESULTS_DIR = "results"                                 # directory for storing the metrics, confusion matrices and predictions
+    MODELS = ['knn-color', 'knn-sift', 'clip-probe', 'clip-zeroshot'] # models to evaluate
+    IMAGE_PATH = None                                       # either None (evaluate on TEST_DIR), or the path of a single image to classify
+    CLIP_MODEL = 'ViT-B-32-quickgelu'                       # open_clip architecture (must match train.py)
+    CLIP_PRETRAINED = 'openai'                              # open_clip pretrained weights tag (must match train.py)
+    DEVICE = 'cuda:0'                                       # one of ['cpu', 'cuda:0']
+
+    # Run some checks
+    run_checks(TEST_DIR, MODELS_DIR, MODELS, IMAGE_PATH)
+    os.makedirs(RESULTS_DIR, exist_ok=True)
+
+    # Load the models
+    encoder = CLIPEncoder(CLIP_MODEL, CLIP_PRETRAINED, device=DEVICE) if needs_encoder(MODELS) else None
+    models = {model_name: load_trained_model(model_name, MODELS_DIR, encoder=encoder)[0] for model_name in MODELS}
+
+    # Classify a single image
+    if IMAGE_PATH:
+        predict_image(models, IMAGE_PATH)
+        return
+
+    # Load the test data
+    test_data = StyleDataset(TEST_DIR, STYLES, verbose=True)
+    assert len(test_data) > 0, f"No test images found in {TEST_DIR}"
+    image_paths = test_data.get_image_paths()
+    gt = np.array(test_data.get_labels())
+
+    # Evaluate every model
+    all_metrics = []
+    for model_name, model in models.items():
+        print("=" * 20 + f" {model_name} " + "=" * 20)
+        proba = model.predict_proba(image_paths)
+
+        # Print the metrics
+        metrics = compute_metrics(gt, proba)
+        print(f"Top-1 accuracy: {round(100 * metrics['top1'], 2)}% | Top-2 accuracy: {round(100 * metrics['top2'], 2)}% | Macro-averaged F1 score: {round(100 * metrics['macro_f1'], 2)}%")
+        print(get_report(gt, proba))
+        all_metrics.append({"model": model_name, **metrics})
+
+        # Save the confusion matrix
+        plot_confmat(gt, proba, f"{model_name} (top-1: {round(100 * metrics['top1'], 1)}%)", os.path.join(RESULTS_DIR, f"confmat_{model_name}.png"))
+
+        # Save the per-image predictions (useful for the error analysis)
+        top2 = proba.argsort(axis=1)[:, ::-1][:, :2]
+        pd.DataFrame({
+            "image_path": image_paths,
+            "true": [STYLES[c] for c in gt],
+            "pred_1": [STYLES[c] for c in top2[:, 0]],
+            "pred_2": [STYLES[c] for c in top2[:, 1]],
+            "confidence": proba.max(axis=1).round(4),
+            "correct": top2[:, 0] == gt
+        }).to_csv(os.path.join(RESULTS_DIR, f"predictions_{model_name}.csv"), index=False)
+
+    # Save the summary
+    all_metrics = pd.DataFrame(all_metrics)
+    all_metrics.to_csv(os.path.join(RESULTS_DIR, "test_metrics.csv"), index=False)
+    pprint(all_metrics.round(4))
 
 if __name__ == "__main__":
     main()
