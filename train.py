@@ -69,6 +69,14 @@ def main():
                 cv_results.append({"model": model_name, "param": param_name, "value": value, "cv_top1": score})
             logger.info(f"Cross-validation top-1 accuracy per {param_name}: { {v: f'{round(100 * s, 2)}%' for v, s in scores.items()} }")
             logger.info(f"Selected {param_name}={best_value} ({round(100 * scores[best_value], 2)}%)")
+        else:
+            # Models without hyperparameters (zero-shot CLIP) do not learn from the training images,
+            # so their accuracy on all training images equals their mean accuracy over the validation folds
+            model = load_model(model_name, encoder=encoder)
+            proba = model.predict_proba(image_paths)
+            score = np.mean(proba.argmax(axis=1) == np.array(labels))
+            cv_results.append({"model": model_name, "param": "-", "value": "-", "cv_top1": score})
+            logger.info(f"Top-1 accuracy on the training images: {round(100 * score, 2)}%")
 
         # Refit on all training images and save
         model = load_model(model_name, encoder=encoder, **params)

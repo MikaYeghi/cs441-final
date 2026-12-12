@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from pprint import pprint
 from dataset import StyleDataset
-from utils import STYLES, load_trained_model, needs_encoder, compute_metrics, get_report, plot_confmat
+from utils import STYLES, load_trained_model, needs_encoder, compute_metrics, get_report, plot_confmat, plot_metrics
 from model_zoo import CLIPEncoder
 
 from logger import get_logger
@@ -95,6 +95,7 @@ def main():
     # Save the summary
     all_metrics = pd.DataFrame(all_metrics)
     all_metrics.to_csv(os.path.join(RESULTS_DIR, "test_metrics.csv"), index=False)
+    plot_metrics(all_metrics, f"Test set ({len(test_data)} photos)", os.path.join(RESULTS_DIR, "test_metrics.png"))
     pprint(all_metrics.round(4))
 
 if __name__ == "__main__":

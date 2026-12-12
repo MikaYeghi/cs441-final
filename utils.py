@@ -137,3 +137,24 @@ def plot_confmat(gt: np.ndarray, proba: np.ndarray, title: str, save_path: str):
     plt.tight_layout()
     plt.savefig(save_path)
     plt.close('all')
+
+def plot_metrics(all_metrics: pd.DataFrame, title: str, save_path: str):
+    """
+    Function that plots top-1/top-2 accuracy and macro-F1 of every model as grouped bars.
+    """
+    x = np.arange(len(all_metrics))
+    width = 0.27
+    plt.figure(figsize=(8, 4.5))
+    for i, (metric, name) in enumerate([("top1", "Top-1"), ("top2", "Top-2"), ("macro_f1", "Macro-F1")]):
+        bars = plt.bar(x + (i - 1) * width, 100 * all_metrics[metric], width, label=name)
+        plt.bar_label(bars, fmt="%.0f", fontsize=8)
+    plt.axhline(100 / len(STYLES), color='gray', linestyle=':', label="chance")
+    plt.xticks(x, all_metrics["model"])
+    plt.ylabel("%")
+    plt.ylim(0, 105)
+    plt.title(title)
+    plt.grid(True, axis='y')
+    plt.legend(loc='upper left')
+    plt.tight_layout()
+    plt.savefig(save_path)
+    plt.close('all')
