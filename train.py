@@ -35,6 +35,11 @@ def main():
         'knn-sift': ('k', [1, 3, 5, 7]),
         'clip-probe': ('C', [0.1, 1.0, 10.0, 100.0]),
     }
+    AUGMENTATIONS = {                                       # number of augmented copies added per training image (training only, never at test time)
+        'knn-color': 10,
+        'knn-sift': 10,
+        'clip-probe': 10,
+    }
     N_FOLDS = 5                                             # number of cross-validation folds
     CLIP_MODEL = 'ViT-B-32-quickgelu'                       # open_clip architecture
     CLIP_PRETRAINED = 'openai'                              # open_clip pretrained weights tag
@@ -59,12 +64,12 @@ def main():
         print("=" * 20 + f" {model_name} " + "=" * 20)
 
         # Select the hyperparameter with cross-validation
-        params = {}
+        params = {'n_augmentations': AUGMENTATIONS[model_name]} if model_name in AUGMENTATIONS else {}
         if model_name in HYPERPARAMS:
             param_name, param_values = HYPERPARAMS[model_name]
-            scores = cross_validate(model_name, param_name, param_values, image_paths, labels, n_folds=N_FOLDS, seed=RANDOM_SEED, encoder=encoder)
+            scores = cross_validate(model_name, param_name, param_values, image_paths, labels, n_folds=N_FOLDS, seed=RANDOM_SEED, encoder=encoder, fixed_params=params)
             best_value = max(scores, key=scores.get)
-            params = {param_name: best_value}
+            params[param_name] = best_value
             for value, score in scores.items():
                 cv_results.append({"model": model_name, "param": param_name, "value": value, "cv_top1": score})
             logger.info(f"Cross-validation top-1 accuracy per {param_name}: { {v: f'{round(100 * s, 2)}%' for v, s in scores.items()} }")

@@ -100,10 +100,12 @@ def get_report(gt: np.ndarray, proba: np.ndarray) -> str:
     """
     return classification_report(gt, proba.argmax(axis=1), labels=list(range(len(STYLES))), target_names=STYLES, zero_division=0)
 
-def cross_validate(model_name: str, param_name: str, param_values: list, image_paths: list, labels: list, n_folds: int = 5, seed: int = 42, encoder: CLIPEncoder = None) -> dict:
+def cross_validate(model_name: str, param_name: str, param_values: list, image_paths: list, labels: list, n_folds: int = 5, seed: int = 42, encoder: CLIPEncoder = None, fixed_params: dict = {}) -> dict:
     """
     Function that selects a hyperparameter with stratified k-fold cross-validation on the training data.
     Returns the mean validation top-1 accuracy of every value.
+    fixed_params (e.g. the number of augmentations) are passed to the model unchanged.
+    NOTE: augmented copies are created inside model.fit(), so they always stay in the same fold as their source image.
     """
     image_paths = np.array(image_paths)
     labels = np.array(labels)
@@ -112,7 +114,7 @@ def cross_validate(model_name: str, param_name: str, param_values: list, image_p
 
     scores = {value: [] for value in param_values}
     for train_idx, val_idx in skf.split(image_paths, labels):
-        model = load_model(model_name, encoder=encoder, **{param_name: param_values[0]})
+        model = load_model(model_name, encoder=encoder, **fixed_params, **{param_name: param_values[0]})
         model.fit(list(image_paths[train_idx]), list(labels[train_idx]))
         for value in param_values:
             setattr(model, param_name, value)

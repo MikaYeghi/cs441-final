@@ -1,7 +1,7 @@
 import torch
 import open_clip
 import numpy as np
-from PIL import Image
+from dataset import open_image, add_augmentations
 from sklearn.linear_model import LogisticRegression
 
 class CLIPEncoder:
@@ -28,7 +28,7 @@ class CLIPEncoder:
         new_paths = [image_path for image_path in dict.fromkeys(image_paths) if image_path not in self.cache]
         for i in range(0, len(new_paths), self.batch_size):
             batch_paths = new_paths[i:i + self.batch_size]
-            images = torch.stack([self.preprocess(Image.open(image_path).convert('RGB')) for image_path in batch_paths]).to(self.device)
+            images = torch.stack([self.preprocess(open_image(image_path)) for image_path in batch_paths]).to(self.device)
             embeddings = self.model.encode_image(images)
             embeddings = embeddings / embeddings.norm(dim=-1, keepdim=True) # L2-normalize
             for image_path, embedding in zip(batch_paths, embeddings.cpu().numpy()):
@@ -47,13 +47,15 @@ class CLIPLinearProbe:
     """
     Logistic regression on frozen CLIP image embeddings.
     """
-    def __init__(self, n_classes: int, encoder: CLIPEncoder, C: float = 1.0):
+    def __init__(self, n_classes: int, encoder: CLIPEncoder, C: float = 1.0, n_augmentations: int = 0):
         self.n_classes = n_classes
         self.encoder = encoder
         self.C = C
+        self.n_augmentations = n_augmentations          # number of augmented copies added per training image
         self.classifier = None
 
     def fit(self, image_paths: list, labels: list):
+        image_paths, labels = add_augmentations(image_paths, labels, self.n_augmentations)
         X = self.encoder.encode_images(image_paths)
         self.classifier = LogisticRegression(C=self.C, max_iter=5000).fit(X, labels)
 

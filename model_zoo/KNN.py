@@ -1,14 +1,15 @@
 import cv2
 import numpy as np
-from PIL import Image
+from dataset import open_image, add_augmentations
 from sklearn.cluster import KMeans
+from threadpoolctl import threadpool_limits
 from sklearn.neighbors import KNeighborsClassifier
 
 def load_image(image_path: str, max_side: int) -> np.ndarray:
     """
     Function that loads an image as an RGB numpy array, resized so that its longest side is max_side.
     """
-    image = Image.open(image_path).convert('RGB') # force RGB instead of RGBA / grayscale
+    image = open_image(image_path)
     image.thumbnail((max_side, max_side))
     return np.array(image)
 
@@ -67,7 +68,8 @@ class SIFTBoW:
 
         # Build the vocabulary
         n_clusters = min(self.vocab_size, len(descriptors)) # NOTE: tiny training sets may have fewer descriptors than words
-        kmeans = KMeans(n_clusters=n_clusters, n_init=3, random_state=self.seed).fit(descriptors)
+        with threadpool_limits(limits=1):               # NOTE: multi-threaded k-means is not bit-reproducible (summation order), so use a single thread
+            kmeans = KMeans(n_clusters=n_clusters, n_init=3, random_state=self.seed).fit(descriptors.astype(np.float64))
         self.vocab = kmeans.cluster_centers_.astype(np.float32)
 
     def extract(self, image_path: str) -> np.ndarray:
@@ -92,10 +94,11 @@ class KNN:
     """
     k-nearest-neighbors classifier on handcrafted features (color histograms or SIFT bag-of-words).
     """
-    def __init__(self, n_classes: int, feature: str = 'color', k: int = 1, **feature_kwargs):
+    def __init__(self, n_classes: int, feature: str = 'color', k: int = 1, n_augmentations: int = 0, **feature_kwargs):
         self.n_classes = n_classes
         self.feature = feature
         self.k = k
+        self.n_augmentations = n_augmentations          # number of augmented copies added per training image
         if feature == 'color':
             self.extractor = ColorHistogram(**feature_kwargs)
         elif feature == 'sift':
@@ -109,6 +112,7 @@ class KNN:
         return np.stack([self.extractor.extract(image_path) for image_path in image_paths])
 
     def fit(self, image_paths: list, labels: list):
+        image_paths, labels = add_augmentations(image_paths, labels, self.n_augmentations)
         self.extractor.fit(image_paths)
         self.X_train = self.extract_features(image_paths)
         self.y_train = np.array(labels)
