@@ -227,11 +227,15 @@ def plot_features(features: np.ndarray, labels: np.ndarray, splits: np.ndarray, 
     logger.info(f"Variance explained by the first 2 / {pca_dim} principal components: {variance_2d}% / {round(100 * float(pca.explained_variance_ratio_.sum()), 1)}%")
     tsne_features = TSNE(n_components=2, perplexity=perplexity, init='pca', random_state=seed).fit_transform(pca_features)
 
-    fig, axes = plt.subplots(1, 2, figsize=(15, 6.5))
+    fig, axes = plt.subplots(1, 2, figsize=(18, 6.5))
     plot_projection(axes[0], pca_features[:, :2], labels, splits, f"PCA (first 2 components, {variance_2d}% of the variance)")
     plot_projection(axes[1], tsne_features, labels, splits, f"t-SNE (on the first {pca_dim} principal components)")
-    axes[1].legend(loc='center left', bbox_to_anchor=(1.01, 0.5), title="Style (circles: train, stars: test)")
+    # Two legends next to the plots: one for the styles (colors), one for the data splits (markers)
+    fig.legend(*axes[1].get_legend_handles_labels(), loc='lower left', bbox_to_anchor=(0.835, 0.48), title="Style")
+    split_handles = [plt.Line2D([], [], marker='o', color='w', markerfacecolor='lightgray', markeredgecolor='k', markersize=7, label="Training image"),
+                     plt.Line2D([], [], marker='*', color='w', markerfacecolor='lightgray', markeredgecolor='k', markersize=13, label="Test photo")]
+    fig.legend(handles=split_handles, loc='upper left', bbox_to_anchor=(0.835, 0.42), title="Data split")
     fig.suptitle("CLIP image features")
-    plt.tight_layout()
+    plt.tight_layout(rect=[0, 0, 0.83, 1]) # leave room for the legends on the right
     plt.savefig(save_path)
     plt.close('all')
