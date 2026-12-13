@@ -53,7 +53,8 @@ python train.py
 ```
 2. Evaluate on the test photos (metrics, confusion matrices and per-image predictions are saved to `results/`):
 ```
-python inference.py
+python inference.py                  # ordinary test set (data/test)
+python inference.py colonial-test    # red-brick buildings that are not Georgian/Colonial Revival (data/colonial-test)
 ```
 To classify a single photo, set `IMAGE_PATH` in `inference.py`.
 

@@ -3,9 +3,13 @@ This script is used to evaluate the trained models on the test photos.
 It prints top-1/top-2 accuracy, macro-F1 and the per-class report, and saves confusion matrices and per-image predictions to `results/`.
 If VISUALIZE is True, it also saves one figure per test photo with the prediction of every model to `results/predictions/`.
 If IMAGE_PATH is set, it instead prints the top-2 styles predicted for that single image.
+The test set is chosen with a command-line argument, e.g.:
+    python inference.py test            # ordinary test data (data/test)
+    python inference.py colonial-test   # red-brick buildings that are not Georgian/Colonial Revival (data/colonial-test)
 """
 
 import os
+import argparse
 import numpy as np
 import pandas as pd
 from pprint import pprint
@@ -54,13 +58,18 @@ def visualize_predictions(image_paths: list, gt: np.ndarray, all_proba: dict, ma
     logger.info(f"Saved {len(image_paths)} prediction figures to {save_dir}")
 
 def main():
+    # Parse the arguments
+    parser = argparse.ArgumentParser()
+    parser.add_argument("test_set", nargs='?', default="test", help="name of the test set folder under data/, e.g. 'test' or 'colonial-test'")
+    args = parser.parse_args()
+
     # Configs
-    TEST_DIR = "data/test"                                  # directory with the test photos (one folder per style)
+    TEST_DIR = os.path.join("data", args.test_set)          # directory with the test photos (one folder per style)
     MODELS_DIR = "saved_models"                             # directory of trained models
-    RESULTS_DIR = "results"                                 # directory for storing the metrics, confusion matrices and predictions
+    RESULTS_DIR = "results" if args.test_set == "test" else os.path.join("results", args.test_set) # directory for storing the metrics, confusion matrices and predictions
     MODELS = ['knn-color', 'knn-sift', 'clip-probe', 'clip-zeroshot'] # models to evaluate
     VISUALIZE = True                                        # whether to save one figure per test photo with the prediction of every model
-    MANIFEST_PATH = "data/test_manifest.csv"                # test manifest with the building name and location of every photo (used for VISUALIZE)
+    MANIFEST_PATH = f"data/{args.test_set}_manifest.csv"                  # test manifest with the building name and location of every photo (used for VISUALIZE)
     IMAGE_PATH = None                                       # either None (evaluate on TEST_DIR), or the path of a single image to classify
     CLIP_MODEL = 'ViT-B-32-quickgelu'                       # open_clip architecture (must match train.py)
     CLIP_PRETRAINED = 'openai'                              # open_clip pretrained weights tag (must match train.py)
@@ -116,7 +125,7 @@ def main():
     # Save the summary
     all_metrics = pd.DataFrame(all_metrics)
     all_metrics.to_csv(os.path.join(RESULTS_DIR, "test_metrics.csv"), index=False)
-    plot_metrics(all_metrics, f"Test set ({len(test_data)} photos)", os.path.join(RESULTS_DIR, "test_metrics.png"))
+    plot_metrics(all_metrics, f"{'Test set' if args.test_set == 'test' else args.test_set} ({len(test_data)} photos)", os.path.join(RESULTS_DIR, "test_metrics.png"))
     pprint(all_metrics.round(4))
 
     # Visualize the predictions of every model for each test photo

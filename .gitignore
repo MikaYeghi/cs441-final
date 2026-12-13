@@ -6,6 +6,8 @@ results/*
 !results/.gitkeep
 !results/*.png
 !results/predictions/
+!results/colonial-test/
+results/colonial-test/*.csv
 .ipynb_checkpoints/
 
 # Saved models directory (contains weights)
