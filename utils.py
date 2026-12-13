@@ -6,6 +6,8 @@ import seaborn as sn
 from PIL import Image
 from matplotlib import pyplot as plt
 from sklearn.model_selection import StratifiedKFold
+from sklearn.decomposition import PCA
+from sklearn.manifold import TSNE
 from sklearn.metrics import accuracy_score, f1_score, top_k_accuracy_score, confusion_matrix, classification_report
 
 from model_zoo import KNN, CLIPEncoder, CLIPLinearProbe, CLIPZeroShot
@@ -195,4 +197,41 @@ def plot_predictions(image_path: str, true_label: int, predictions: dict, buildi
 
     plt.tight_layout()
     plt.savefig(save_path, dpi=100)
+    plt.close('all')
+
+def plot_projection(ax, points: np.ndarray, labels: np.ndarray, splits: np.ndarray, title: str):
+    """
+    Function that draws a 2D projection of the features, colored by style. Training images are circles, test photos are stars.
+    """
+    markers = {"train": 'o', "test": '*'}
+    sizes = {"train": 30, "test": 120}
+    colors = plt.cm.tab10(np.arange(len(STYLES)))
+    for split in markers:
+        for category in range(len(STYLES)):
+            mask = (labels == category) & (splits == split)
+            ax.scatter(points[mask, 0], points[mask, 1], color=colors[category], marker=markers[split], s=sizes[split],
+                       edgecolors='k', linewidths=0.4, alpha=0.85, label=STYLE_NAMES[category] if split == "train" else None)
+    ax.set_title(title)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.grid(True)
+
+def plot_features(features: np.ndarray, labels: np.ndarray, splits: np.ndarray, pca_dim: int, perplexity: float, seed: int, save_path: str):
+    """
+    Function that projects the (CLIP) features to 2D in two ways and plots them side by side:
+    PCA, and t-SNE applied to the first pca_dim principal components (PCA is used to denoise the features before t-SNE).
+    """
+    pca = PCA(n_components=pca_dim, random_state=seed).fit(features)
+    pca_features = pca.transform(features)
+    variance_2d = round(100 * float(pca.explained_variance_ratio_[:2].sum()), 1)
+    logger.info(f"Variance explained by the first 2 / {pca_dim} principal components: {variance_2d}% / {round(100 * float(pca.explained_variance_ratio_.sum()), 1)}%")
+    tsne_features = TSNE(n_components=2, perplexity=perplexity, init='pca', random_state=seed).fit_transform(pca_features)
+
+    fig, axes = plt.subplots(1, 2, figsize=(15, 6.5))
+    plot_projection(axes[0], pca_features[:, :2], labels, splits, f"PCA (first 2 components, {variance_2d}% of the variance)")
+    plot_projection(axes[1], tsne_features, labels, splits, f"t-SNE (on the first {pca_dim} principal components)")
+    axes[1].legend(loc='center left', bbox_to_anchor=(1.01, 0.5), title="Style (circles: train, stars: test)")
+    fig.suptitle("CLIP image features")
+    plt.tight_layout()
+    plt.savefig(save_path)
     plt.close('all')

@@ -2,6 +2,7 @@
 This script is used to evaluate the trained models on the test photos.
 It prints top-1/top-2 accuracy, macro-F1 and the per-class report, and saves confusion matrices and per-image predictions to `results/`.
 If VISUALIZE is True, it also saves one figure per test photo with the prediction of every model to `results/predictions/`.
+If PLOT_FEATURES is True, it also plots the CLIP image features of the training and test photos (PCA and t-SNE) to `results/clip_features.png`.
 If IMAGE_PATH is set, it instead prints the top-2 styles predicted for that single image.
 The test set is chosen with a command-line argument, e.g.:
     python inference.py test            # ordinary test data (data/test)
@@ -14,7 +15,7 @@ import numpy as np
 import pandas as pd
 from pprint import pprint
 from dataset import StyleDataset
-from utils import STYLES, load_trained_model, needs_encoder, compute_metrics, get_report, plot_confmat, plot_metrics, is_champaign, plot_predictions
+from utils import STYLES, load_trained_model, needs_encoder, compute_metrics, get_report, plot_confmat, plot_metrics, is_champaign, plot_predictions, plot_features
 from model_zoo import CLIPEncoder
 
 from logger import get_logger
@@ -70,6 +71,11 @@ def main():
     MODELS = ['knn-color', 'knn-sift', 'clip-probe', 'clip-zeroshot'] # models to evaluate
     VISUALIZE = True                                        # whether to save one figure per test photo with the prediction of every model
     MANIFEST_PATH = f"data/{args.test_set}_manifest.csv"                  # test manifest with the building name and location of every photo (used for VISUALIZE)
+    PLOT_FEATURES = True                                    # whether to plot the CLIP image features of the training and test photos (PCA and t-SNE)
+    TRAIN_DIR = "data/train"                                # directory with the training images (used for PLOT_FEATURES)
+    PCA_DIM = 50                                            # number of principal components passed to t-SNE (used for PLOT_FEATURES)
+    PERPLEXITY = 30                                         # t-SNE perplexity, must be smaller than the number of photos (used for PLOT_FEATURES)
+    RANDOM_SEED = 42                                        # seed for PCA and t-SNE (used for PLOT_FEATURES)
     IMAGE_PATH = None                                       # either None (evaluate on TEST_DIR), or the path of a single image to classify
     CLIP_MODEL = 'ViT-B-32-quickgelu'                       # open_clip architecture (must match train.py)
     CLIP_PRETRAINED = 'openai'                              # open_clip pretrained weights tag (must match train.py)
@@ -80,7 +86,7 @@ def main():
     os.makedirs(RESULTS_DIR, exist_ok=True)
 
     # Load the models
-    encoder = CLIPEncoder(CLIP_MODEL, CLIP_PRETRAINED, device=DEVICE) if needs_encoder(MODELS) else None
+    encoder = CLIPEncoder(CLIP_MODEL, CLIP_PRETRAINED, device=DEVICE) if (needs_encoder(MODELS) or PLOT_FEATURES) else None
     models = {model_name: load_trained_model(model_name, MODELS_DIR, encoder=encoder)[0] for model_name in MODELS}
 
     # Classify a single image
@@ -131,6 +137,14 @@ def main():
     # Visualize the predictions of every model for each test photo
     if VISUALIZE:
         visualize_predictions(image_paths, gt, all_proba, MANIFEST_PATH, os.path.join(RESULTS_DIR, "predictions"))
+
+    # Plot the CLIP image features of the training and test photos (original photos only, no augmentations)
+    if PLOT_FEATURES:
+        train_data = StyleDataset(TRAIN_DIR, STYLES)
+        features = encoder.encode_images(train_data.get_image_paths() + image_paths)
+        labels = np.concatenate([train_data.get_labels(), gt])
+        splits = np.array(["train"] * len(train_data) + ["test"] * len(image_paths))
+        plot_features(features, labels, splits, PCA_DIM, PERPLEXITY, RANDOM_SEED, os.path.join(RESULTS_DIR, "clip_features.png"))
 
 if __name__ == "__main__":
     main()

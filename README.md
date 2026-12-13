@@ -51,7 +51,7 @@ Folder names must match `STYLES` in [utils.py](utils.py).
 ```
 python train.py
 ```
-2. Evaluate on the test photos (metrics, confusion matrices and per-image predictions are saved to `results/`):
+2. Evaluate on the test photos (metrics, confusion matrices, per-image predictions and a PCA/t-SNE plot of the CLIP features are saved to `results/`):
 ```
 python inference.py                  # ordinary test set (data/test)
 python inference.py colonial-test    # red-brick buildings that are not Georgian/Colonial Revival (data/colonial-test)
@@ -63,13 +63,8 @@ To classify a single photo, set `IMAGE_PATH` in `inference.py`.
 python study.py
 ```
 
-4. Visualize the CLIP image features of the training and test photos (PCA and t-SNE), saved to `results/clip_features.png`:
-```
-python features.py
-```
-
 ## Files
-- `train.py`, `inference.py`, `study.py`, `features.py`: the stages above. Configs are at the top of each `main()`.
+- `train.py`, `inference.py`, `study.py`: the three stages above. Configs are at the top of each `main()`.
 - `utils.py`: style list, prompt templates, model loading/saving, metrics, cross-validation, plots.
 - `model_zoo/KNN.py`: color histogram and SIFT bag-of-words features, kNN classifier.
 - `model_zoo/CLIP.py`: frozen CLIP encoder, linear probe, zero-shot classifier.
