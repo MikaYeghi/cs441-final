@@ -3,6 +3,7 @@ import pickle
 import numpy as np
 import pandas as pd
 import seaborn as sn
+from PIL import Image
 from matplotlib import pyplot as plt
 from sklearn.model_selection import StratifiedKFold
 from sklearn.metrics import accuracy_score, f1_score, top_k_accuracy_score, confusion_matrix, classification_report
@@ -159,4 +160,39 @@ def plot_metrics(all_metrics: pd.DataFrame, title: str, save_path: str):
     plt.legend(loc='upper left')
     plt.tight_layout()
     plt.savefig(save_path)
+    plt.close('all')
+
+def is_champaign(location: str) -> bool:
+    """
+    Function that checks whether a test photo was taken in Champaign-Urbana, based on its location in the test manifest.
+    """
+    return any(city in location for city in ["Champaign", "Urbana"])
+
+def plot_predictions(image_path: str, true_label: int, predictions: dict, building: str, champaign: bool, save_path: str):
+    """
+    Function that plots a test photo together with the top-1 prediction of every model.
+    predictions: {model_name: (predicted label, confidence)}. Correct predictions are green, incorrect ones are red.
+    """
+    image = Image.open(image_path).convert('RGB')
+    image.thumbnail((800, 800))
+    fig, (ax_image, ax_text) = plt.subplots(1, 2, figsize=(11, 5), gridspec_kw={'width_ratios': [1.6, 1]})
+
+    # Photo
+    ax_image.imshow(image)
+    ax_image.axis('off')
+    ax_image.set_title(building, fontsize=11)
+
+    # Ground truth, location and predictions
+    ax_text.axis('off')
+    ax_text.text(0, 0.95, f"True style: {STYLE_NAMES[true_label]}", fontsize=12, fontweight='bold', va='top')
+    ax_text.text(0, 0.86, "Champaign" if champaign else "Not Champaign", fontsize=11, va='top',
+                 color='tab:blue' if champaign else 'gray', fontstyle='italic')
+    for i, (model_name, (pred, confidence)) in enumerate(predictions.items()):
+        y = 0.70 - i * 0.15
+        color = 'green' if pred == true_label else 'red'
+        ax_text.text(0, y, model_name, fontsize=11, va='top')
+        ax_text.text(0, y - 0.06, f"{STYLE_NAMES[pred]} ({round(100 * confidence)}%)", fontsize=12, va='top', color=color, fontweight='bold')
+
+    plt.tight_layout()
+    plt.savefig(save_path, dpi=100)
     plt.close('all')

@@ -1,6 +1,7 @@
 """
 This script is used to evaluate the trained models on the test photos.
 It prints top-1/top-2 accuracy, macro-F1 and the per-class report, and saves confusion matrices and per-image predictions to `results/`.
+If VISUALIZE is True, it also saves one figure per test photo with the prediction of every model to `results/predictions/`.
 If IMAGE_PATH is set, it instead prints the top-2 styles predicted for that single image.
 """
 
@@ -9,13 +10,13 @@ import numpy as np
 import pandas as pd
 from pprint import pprint
 from dataset import StyleDataset
-from utils import STYLES, load_trained_model, needs_encoder, compute_metrics, get_report, plot_confmat, plot_metrics
+from utils import STYLES, load_trained_model, needs_encoder, compute_metrics, get_report, plot_confmat, plot_metrics, is_champaign, plot_predictions
 from model_zoo import CLIPEncoder
 
 from logger import get_logger
 logger = get_logger("Inference logger")
 
-def run_checks(test_dir: str, models_dir: str, models: list, image_path: str):
+def run_checks(test_dir: str, models_dir: str, models: list, image_path: str, visualize: bool, manifest_path: str):
     """
     Function for running some basic checks before proceeding to inference.
     """
@@ -23,6 +24,8 @@ def run_checks(test_dir: str, models_dir: str, models: list, image_path: str):
         assert os.path.exists(image_path), f"Image not found: {image_path}"
     else:
         assert os.path.exists(test_dir), f"Test data not found: {test_dir}"
+        if visualize:
+            assert os.path.exists(manifest_path), f"Test manifest not found: {manifest_path}"
     for model_name in models:
         ckpt_path = os.path.join(models_dir, model_name + ".pkl")
         assert os.path.exists(ckpt_path), f"Checkpoint not found: {ckpt_path}. Run train.py first."
@@ -36,19 +39,35 @@ def predict_image(models: dict, image_path: str):
         top2 = proba.argsort()[::-1][:2]
         print(f"{model_name}: " + " | ".join(f"{STYLES[c]} ({round(100 * proba[c], 1)}%)" for c in top2))
 
+def visualize_predictions(image_paths: list, gt: np.ndarray, all_proba: dict, manifest_path: str, save_dir: str):
+    """
+    Function that saves one figure per test photo with the top-1 prediction of every model (in its best setting).
+    """
+    os.makedirs(save_dir, exist_ok=True)
+    manifest = pd.read_csv(manifest_path).set_index("filename") # filename is "<style>/<image>", e.g. "gothic/01.jpg"
+    for i, image_path in enumerate(image_paths):
+        key = "/".join(os.path.normpath(image_path).split(os.sep)[-2:])
+        building, location = manifest.loc[key, "building"], manifest.loc[key, "location"]
+        predictions = {model_name: (proba[i].argmax(), proba[i].max()) for model_name, proba in all_proba.items()}
+        save_path = os.path.join(save_dir, key.replace("/", "_").rsplit(".", 1)[0] + ".png")
+        plot_predictions(image_path, gt[i], predictions, building, is_champaign(location), save_path)
+    logger.info(f"Saved {len(image_paths)} prediction figures to {save_dir}")
+
 def main():
     # Configs
     TEST_DIR = "data/test"                                  # directory with the test photos (one folder per style)
     MODELS_DIR = "saved_models"                             # directory of trained models
     RESULTS_DIR = "results"                                 # directory for storing the metrics, confusion matrices and predictions
     MODELS = ['knn-color', 'knn-sift', 'clip-probe', 'clip-zeroshot'] # models to evaluate
+    VISUALIZE = True                                        # whether to save one figure per test photo with the prediction of every model
+    MANIFEST_PATH = "data/test_manifest.csv"                # test manifest with the building name and location of every photo (used for VISUALIZE)
     IMAGE_PATH = None                                       # either None (evaluate on TEST_DIR), or the path of a single image to classify
     CLIP_MODEL = 'ViT-B-32-quickgelu'                       # open_clip architecture (must match train.py)
     CLIP_PRETRAINED = 'openai'                              # open_clip pretrained weights tag (must match train.py)
     DEVICE = 'cuda:0'                                       # one of ['cpu', 'cuda:0']
 
     # Run some checks
-    run_checks(TEST_DIR, MODELS_DIR, MODELS, IMAGE_PATH)
+    run_checks(TEST_DIR, MODELS_DIR, MODELS, IMAGE_PATH, VISUALIZE, MANIFEST_PATH)
     os.makedirs(RESULTS_DIR, exist_ok=True)
 
     # Load the models
@@ -68,9 +87,11 @@ def main():
 
     # Evaluate every model
     all_metrics = []
+    all_proba = {}
     for model_name, model in models.items():
         print("=" * 20 + f" {model_name} " + "=" * 20)
         proba = model.predict_proba(image_paths)
+        all_proba[model_name] = proba
 
         # Print the metrics
         metrics = compute_metrics(gt, proba)
@@ -97,6 +118,10 @@ def main():
     all_metrics.to_csv(os.path.join(RESULTS_DIR, "test_metrics.csv"), index=False)
     plot_metrics(all_metrics, f"Test set ({len(test_data)} photos)", os.path.join(RESULTS_DIR, "test_metrics.png"))
     pprint(all_metrics.round(4))
+
+    # Visualize the predictions of every model for each test photo
+    if VISUALIZE:
+        visualize_predictions(image_paths, gt, all_proba, MANIFEST_PATH, os.path.join(RESULTS_DIR, "predictions"))
 
 if __name__ == "__main__":
     main()
