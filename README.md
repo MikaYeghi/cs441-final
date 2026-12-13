@@ -63,8 +63,13 @@ To classify a single photo, set `IMAGE_PATH` in `inference.py`.
 python study.py
 ```
 
+4. Visualize the CLIP image features of the training and test photos (PCA and t-SNE), saved to `results/clip_features.png`:
+```
+python features.py
+```
+
 ## Files
-- `train.py`, `inference.py`, `study.py`: the three stages above. Configs are at the top of each `main()`.
+- `train.py`, `inference.py`, `study.py`, `features.py`: the stages above. Configs are at the top of each `main()`.
 - `utils.py`: style list, prompt templates, model loading/saving, metrics, cross-validation, plots.
 - `model_zoo/KNN.py`: color histogram and SIFT bag-of-words features, kNN classifier.
 - `model_zoo/CLIP.py`: frozen CLIP encoder, linear probe, zero-shot classifier.
